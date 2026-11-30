@@ -15,9 +15,44 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
+
+// A fetch that never answers and only ends when the signal it was given aborts.
+// AbortSignal.timeout is routed through the fake clock so either way of limiting the call is measured.
+function useHangingFetch() {
+  vi.useFakeTimers();
+  vi.spyOn(AbortSignal, "timeout").mockImplementation((ms: number) => {
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(new DOMException("timed out", "TimeoutError")), ms);
+    return controller.signal;
+  });
+  const fetchMock = vi.fn((_url: unknown, init?: RequestInit) => {
+    return new Promise<Response>((_resolve, reject) => {
+      const signal = init?.signal;
+      if (!signal) return; // no limit given: stays pending forever
+      const fail = () => reject(signal.reason ?? new DOMException("aborted", "AbortError"));
+      if (signal.aborted) fail();
+      else signal.addEventListener("abort", fail);
+    });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+async function settlesAfter(call: Promise<unknown>, ms: number) {
+  let settled = false;
+  void call.then(
+    () => (settled = true),
+    () => (settled = true),
+  );
+  await vi.advanceTimersByTimeAsync(ms - 1);
+  const early = settled;
+  await vi.advanceTimersByTimeAsync(1);
+  return { early, late: settled };
+}
 
 describe("listTasks", () => {
   it("AC-001.1 reads GET {API_URL}/tasks and keeps the API order", async () => {
@@ -50,6 +85,26 @@ describe("listTasks", () => {
     }
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json(200, { not: "an array" })));
     expect(await listTasks()).toEqual({ kind: "failed" });
+  });
+});
+
+describe("request time limit", () => {
+  it("AC-001.6 gives up on the GET after 5 seconds", async () => {
+    const fetchMock = useHangingFetch();
+    const { listTasks } = await load("@/lib/tasks/api");
+    const call = listTasks();
+    expect(fetchMock.mock.calls[0][1]?.signal).toBeInstanceOf(AbortSignal);
+    expect(await settlesAfter(call, 5000)).toEqual({ early: false, late: true });
+    expect(await call).toEqual({ kind: "failed" });
+  });
+
+  it("AC-001.7 gives up on the POST after 5 seconds", async () => {
+    const fetchMock = useHangingFetch();
+    const { createTask } = await load("@/lib/tasks/api");
+    const call = createTask({ title: "x", due_date: null });
+    expect(fetchMock.mock.calls[0][1]?.signal).toBeInstanceOf(AbortSignal);
+    expect(await settlesAfter(call, 5000)).toEqual({ early: false, late: true });
+    expect(await call).toEqual({ kind: "failed" });
   });
 });
 

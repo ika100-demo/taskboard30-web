@@ -88,6 +88,12 @@ describe("TaskBoard create", () => {
     await waitFor(() => expect(screen.getByRole("list")).toBeInTheDocument());
     expect(createTask).toHaveBeenCalledWith({ title: "Buy milk", due_date: null });
     expect(screen.queryByText("No tasks yet")).not.toBeInTheDocument();
+    const items = listItems();
+    expect(items).toHaveLength(1);
+    expect(items[items.length - 1]).toHaveTextContent("Buy milk");
+    expect(items[items.length - 1]).toHaveTextContent("No due date");
+    expect(titleInput().value).toBe("");
+    expect(dateInput().value).toBe("");
   });
 
   it.each([
@@ -100,6 +106,7 @@ describe("TaskBoard create", () => {
     fill(title, "2026-12-24");
     submit();
     expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(titleInput()).toHaveAccessibleDescription(message);
     expect(createTask).not.toHaveBeenCalled();
     expect(titleInput().value).toBe(title);
     expect(dateInput().value).toBe("2026-12-24");
