@@ -1,7 +1,7 @@
 ---
 spec_id: 001-task-board-start-page-that-lists-and
 title: Task board start page that lists and creates tasks
-status: building
+status: done
 priority: P1
 shape: web-nextjs
 parent: ika100-demo/taskboard30-gitops:001-persistent-tasks-and-web-task-board
@@ -177,3 +177,4 @@ Keep a read-only @smoke test (the start page loads and shows the list or "No tas
 - 2026-11-30 created from the system plan, with its criteria (spec 147)
 - 2026-11-30 approved
 - 2026-11-30 building
+- 2026-11-30 done
